@@ -3,7 +3,7 @@
 const CACHE = 'batal-v22';
 const SHELL = ['./', 'index.html', 'style.css?v=22', 'config.js?v=22', 'bank.js?v=22',
   'api.js?v=22', 'admin.js?v=22', 'app.js?v=22', 'offline.html',
-  'icons/icon-192.png', 'icons/icon-512.png'];
+  'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
