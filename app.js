@@ -101,15 +101,28 @@ const S = { uid: null, p: null, preview: false };
 try { const jg = new URLSearchParams(location.search).get('g'); if (jg) localStorage.setItem('bm_join', jg); } catch {}
 const joinId = () => { try { return localStorage.getItem('bm_join') || ''; } catch { return ''; } };
 
-function setNav() {
-  nav.innerHTML = S.p ? `<button class="ghost" data-go="home">الرئيسية</button><button class="ghost" data-go="profile">ملفي</button>${S.preview ? '<button class="ghost" data-go="exitpv">إنهاء المعاينة</button>' : '<button class="ghost" data-go="logout">خروج</button>'}` : '';
-  if (S.p) nav.insertAdjacentHTML('afterbegin', `<button class="ghost" data-go="sound" aria-label="الصوت">${SFX.on ? '🔊' : '🔇'}</button>`);
+const NAVI = {
+  home: '<path d="M4 15 16 5l12 10M8 12v14h6v-7h4v7h6V12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  profile: '<circle cx="16" cy="11" r="5.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M6 27c1.5-5.5 5.5-8 10-8s8.5 2.5 10 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  on: '<path d="M5 12h5l7-6v20l-7-6H5z" fill="currentColor"/><path d="M21 11a6 6 0 0 1 0 10M24 7a11 11 0 0 1 0 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  off: '<path d="M5 12h5l7-6v20l-7-6H5z" fill="currentColor"/><path d="M21 12l7 8M28 12l-7 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  out: '<path d="M13 6H7v20h6M19 10l-6 6 6 6M13 16h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(-1 0 0 1 34 0)"/>'
+};
+let curTab = 'home';
+function setNav(tab) {
+  if (tab) curTab = tab;
+  const b = (go, ic, label, on) => `<button class="nb${on ? ' on' : ''}" data-go="${go}" ${on ? 'aria-current="page"' : ''}><svg viewBox="0 0 32 32" aria-hidden="true">${NAVI[ic]}</svg><span>${label}</span></button>`;
+  nav.innerHTML = S.p ? b('home', 'home', 'الرئيسية', curTab === 'home') + b('profile', 'profile', 'ملفي', curTab === 'profile')
+    + b('sound', SFX.on ? 'on' : 'off', SFX.on ? 'الصوت' : 'صامت')
+    + (S.preview ? b('exitpv', 'out', 'إنهاء المعاينة') : b('logout', 'out', 'خروج')) : '';
+  document.body.classList.toggle('has-tabbar', !!S.p);
 }
 nav.onclick = async e => {
   const g = e.target.closest('[data-go]')?.dataset.go; if (!g) return;
   if (g === 'sound') { SFX.toggle(); return setNav(); }
   if (g === 'exitpv') { S.preview = false; S.p = null; location.hash = 'admin'; return; }
   if (g === 'logout') { await API.logout(); S.uid = S.p = null; return Student.auth(); }
+  if (g === 'home' || g === 'profile') setNav(g);
   Student[g]();
 };
 $('.logo').onclick = () => { if (location.hash === '#admin') return; S.p ? Student.home() : Student.auth(); };
@@ -120,7 +133,7 @@ const NEWS_ID = 'curr3';
 function newsHTML() {
   try { if (localStorage.getItem('bm_news') === NEWS_ID) return ''; } catch {}
   return `<section class="card news" style="display:grid;gap:8px;border-color:var(--gold);background:color-mix(in srgb, var(--gold) 10%, var(--card))">
-    <div class="row" style="justify-content:space-between"><b>🎉 أخيرًا! صارت المناهج الدراسية في الموقع</b><button class="ghost" onclick="try{localStorage.setItem('bm_news','${NEWS_ID}')}catch{};this.closest('.news').remove()" aria-label="إغلاق">✕</button></div>
+    <div class="row" style="justify-content:space-between"><b>🎉 أخيرًا! صارت المناهج الدراسية في الموقع</b><button class="x" onclick="try{localStorage.setItem('bm_news','${NEWS_ID}')}catch{};this.closest('.news').remove()" aria-label="إغلاق">✕</button></div>
     <p style="margin:0">صارت كل موادك هنا: <b>العلوم، الرياضيات، اللغة العربية، التربية الإسلامية، الدراسات الاجتماعية، اللغة الإنجليزية</b>. الأسئلة من دروس كتابك المدرسي، و<b>الفصل الأول والفصل الثاني منفصلان</b>. العلوم والرياضيات جاهزة الآن، والمواد اللي عليها «قريبًا» تنضاف أسئلتها تباعًا.</p>
   </section>`;
 }
@@ -138,7 +151,8 @@ const Student = {
   auth(mode = 'login') {
     setNav();
     app.innerHTML = `
-      <section class="card" style="display:grid;gap:16px">
+      <section class="card welcome" style="display:grid;gap:16px">
+        <div class="emblem">${seal('ب', 'var(--gold)', 'seal')}</div>
         <div><h1 style="font-size:1.7rem">أهلًا بك في رحلة المعرفة</h1>
         <p class="muted" style="margin:6px 0 0">أسئلة في القراءة والذكاء والرياضيات وتاريخ عُمان والعرب وديننا الإسلامي، من الصف الأول إلى الثاني عشر.</p></div>
         <div class="tabs" role="tablist">
@@ -179,7 +193,7 @@ const Student = {
   heroHTML() {
     const p = S.p, r = rankOf(p.points);
     const pct = r.next ? Math.round((p.points - r.from) / (r.next[0] - r.from) * 100) : 100;
-    return `<section class="card" style="display:grid;gap:12px">
+    return `<section class="card hero-card" style="display:grid;gap:12px">
       <div class="hero"><div class="av">${esc(p.avatar)}</div>
         <div class="row" style="justify-content:space-between">
           <div class="grow"><h2>${esc(p.name)}</h2><div class="small"><span class="rank">${r.name}</span> · <span class="muted">الصف ${GRADE_NAMES[p.grade]}</span></div></div>
@@ -191,7 +205,7 @@ const Student = {
   },
 
   async home() {
-    setNav(); scrollTo(0, 0);
+    setNav('home'); scrollTo(0, 0);
     const p = S.p;
     let bank = []; try { bank = await API.questions(); } catch {}
     if (!p.group && !S.preview) { p.group = 'general'; try { await API.update(S.uid, { group: 'general' }); } catch {} }
@@ -201,8 +215,12 @@ const Student = {
       <section style="display:grid;gap:12px"><h2 style="font-size:1.25rem">اختر ميدانك</h2>
         <div class="cats">${CATS.filter(c => forGrade(c, p.grade)).map(c => {
           const pts = p.cats?.[c.id]?.pts || 0, l = catLevel(pts), pct = l === MAX_LVL ? 100 : Math.round((pts - LVL_EDGES[l - 1]) / (LVL_EDGES[l] - LVL_EDGES[l - 1]) * 100);
-          return `<button class="cat" style="--c:${c.c}" data-c="${c.id}">${icon(c.id)}<b>${c.name}</b>
-            <span class="small">${!ready(c.id) ? '<span class="chip">قريبًا</span> ' : c.curr ? '<span class="chip">من منهجك</span> ' : ''}المرحلة ${l} من ${MAX_LVL} · ${pts} نقطة</span><div class="bar"><i style="width:${pct}%"></i></div></button>`;
+          const soon = !ready(c.id);
+          return `<button class="cat${soon ? ' soon' : ''}" style="--c:${c.c}" data-c="${c.id}">
+            <span class="cat-top"><span class="ic">${icon(c.id, 28)}</span>${soon ? '<span class="chip">قريبًا</span>' : c.curr ? '<span class="chip tint">من منهجك</span>' : ''}</span>
+            <b>${c.name}</b>
+            <span class="lvl" aria-label="المرحلة ${l} من ${MAX_LVL}">${[...Array(MAX_LVL)].map((_, k) => `<i class="${k < l - 1 ? 'full' : k === l - 1 ? 'cur' : ''}"${k === l - 1 ? ` style="--p:${pct}%"` : ''}></i>`).join('')}</span>
+            <span class="small">المرحلة ${l} · ${pts} نقطة</span></button>`;
         }).join('')}</div></section>
       <section class="card lb" id="lb"><h2 style="font-size:1.15rem">لوحة الأبطال</h2><p class="muted small">جارٍ التحميل…</p></section>`;
     app.querySelector('.cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) Student.play(b.dataset.c); };
@@ -289,13 +307,14 @@ const Student = {
       if (R.i >= qs.length) return this.finish(R, qs);
       const q = qs[R.i], opts = shuffle(q.opts.map((t, k) => ({ t, ok: k === (q.a || 0) })));
       const T = c.t; let left = T;
-      app.innerHTML = `<section class="card" style="display:grid;gap:14px;--c:${c.c}">
+      app.innerHTML = `<section class="card qcard" style="display:grid;gap:14px;--c:${c.c}">
+        <div class="qdots" aria-hidden="true">${qs.map((_, k) => `<i class="${k < R.i ? 'd' : k === R.i ? 'c' : ''}"></i>`).join('')}</div>
         <div class="qtop"><span class="row" style="color:${c.c}">${icon(cat, 24)}<b>${c.name}</b></span>
           <span class="small"><span class="streak">${R.streak >= 3 ? '🔥 ' + R.streak : ''}</span> سؤال ${R.i + 1} من ${qs.length} · <b>${R.score}</b> نقطة</span></div>
         <div class="timer" id="tm"><i></i></div>
         ${q.passage ? `<div class="passage">${esc(q.passage)}</div>` : ''}
         <div class="qtext" ${/^[\d\s+\-−×÷=؟.\/()]+$/.test(q.q) ? 'dir="ltr" style="text-align:right"' : ''}>${esc(q.q)}</div>
-        <div class="opts">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o.t)}</button>`).join('')}</div>
+        <div class="opts">${opts.map((o, k) => `<button class="opt" data-k="${k}" style="--d:${k * 45}ms"><span class="ol" aria-hidden="true">${'أبجدهو'[k]}</span><span class="ot">${esc(o.t)}</span></button>`).join('')}</div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
           <button class="ghost" id="hh" ${R.hint ? 'disabled' : ''}>💡 تلميح${R.hint ? ' (استُخدم)' : ''}</button>
           <button class="ghost" id="cut" ${R.cut ? 'disabled' : ''}>✂️ حذف إجابتين${R.cut ? ' (استُخدم)' : ''}</button>
@@ -359,9 +378,9 @@ const Student = {
     S.p = np;
     const stars = R.correct === total ? 3 : R.correct >= total * .7 ? 2 : R.correct >= total * .4 ? 1 : 0;
     const msg = ['حاول مرة أخرى، كل محاولة تعلّمك شيئًا جديدًا.', 'بداية جيدة! واصل التدريب.', 'رائع! أنت قريب من القمة.', 'علامة كاملة! أنت بطل حقيقي.'][stars];
-    app.innerHTML = `<section class="card result">
+    app.innerHTML = `<section class="card result${stars === 3 ? ' perfect' : ''}">
       <div class="eyebrow">${catOf(R.cat).name}</div>
-      <div class="stars" aria-label="${stars} نجوم">${'★'.repeat(stars)}<span style="opacity:.25">${'★'.repeat(3 - stars)}</span></div>
+      <div class="stars" aria-label="${stars} نجوم">${[0, 1, 2].map(k => `<span class="${k < stars ? 'on' : 'off'}" style="--d:${150 + k * 140}ms">★</span>`).join('')}</div>
       <div class="big">+${R.score}</div>
       <p style="margin:0">${R.correct} إجابات صحيحة من ${total}${R.best >= 3 ? ` · أفضل سلسلة ${R.best}` : ''}</p>
       <p class="muted" style="margin:0">${msg}</p>
@@ -381,7 +400,7 @@ const Student = {
   },
 
   async profile() {
-    setNav(); scrollTo(0, 0);
+    setNav('profile'); scrollTo(0, 0);
     const p = S.preview ? S.p : (S.p = await API.profile(S.uid));
     const acc = p.answered ? Math.round(p.correct / p.answered * 100) : 0;
     app.innerHTML = `${this.heroHTML()}

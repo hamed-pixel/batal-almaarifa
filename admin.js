@@ -3,9 +3,9 @@ const Admin = {
   tab: 'students', users: [], filter: { q: '', g: '', grp: '', sort: 'points' }, groups: [], qf: { cat: '', g: '' },
 
   async render() {
-    nav.innerHTML = '';
+    nav.innerHTML = ''; document.body.classList.remove('has-tabbar');
     if (!(await API.isAdmin())) return this.login();
-    nav.innerHTML = `<button class="ghost" id="aout">خروج المسؤول</button>`;
+    document.body.classList.remove('has-tabbar'); nav.innerHTML = `<button class="ghost" id="aout">خروج المسؤول</button>`;
     $('#aout').onclick = async () => { await API.logout(); location.hash = ''; };
     app.innerHTML = `<section class="card" style="display:grid;gap:12px">
         <div class="row" style="justify-content:space-between"><h1 style="font-size:1.4rem">لوحة المسؤول</h1>
@@ -130,6 +130,17 @@ const Admin = {
         <button class="btn green" id="dgs" style="align-self:end">حفظ</button>
         <button class="ghost" id="ddel" style="align-self:end;color:var(--bad)">حذف الطالب</button></div>
       <div id="dconf"></div>
+      <section class="card" style="display:grid;gap:12px;border-color:var(--gold);background:color-mix(in srgb, var(--gold) 7%, var(--card))">
+        <b style="font-size:1rem">🎓 أدوات المعلّم</b>
+        <div class="row"><label class="f grow">نقاط الطالب<input id="dpts" type="number" min="0" inputmode="numeric" value="${u.points}"></label>
+          <button class="btn green" id="dptss" style="align-self:end">حفظ النقاط</button></div>
+        <p class="small muted" style="margin:0">عدّل النقاط يدويًا (مثلًا لمنح مكافأة). يظهر التغيير في لوحة الأبطال فورًا.</p>
+        ${this.users.length > 1 ? `<hr style="border:0;border-top:1px solid var(--line);margin:0">
+        <label class="f">نقل تقدم طالب نسي رمزه إلى هذا الحساب
+          <select id="dmrg"><option value="">— اختر الحساب القديم —</option>${this.users.filter(x => x.uid !== uid).sort((a, b) => b.points - a.points).map(x => `<option value="${x.uid}">${esc(x.name)} · ص${x.grade} · ${x.points} نقطة</option>`).join('')}</select></label>
+        <p class="small muted" style="margin:0">الطالب يسجّل من جديد برمز جديد، ثم تختار حسابه القديم هنا: تُضاف نقاطه وشاراته وسجلّ أسئلته إلى الحساب الجديد ويُحذف القديم. لا يمكن التراجع.</p>
+        <div id="dmconf"></div>` : ''}
+      </section>
       <h3 style="font-size:1rem">السجل</h3><div class="tablewrap"><table><thead><tr><th>الوقت</th><th>النشاط</th><th>الفئة</th><th class="num">النتيجة</th></tr></thead><tbody id="dlog"><tr><td colspan="4" class="muted">جارٍ التحميل…</td></tr></tbody></table></div>
     </section>`;
     det.scrollIntoView({ behavior: 'smooth' });
@@ -140,8 +151,44 @@ const Admin = {
       $('#dno').onclick = () => $('#dconf').innerHTML = '';
       $('#dyes').onclick = async () => { await API.deleteUser(uid); this.students(); };
     };
+    $('#dptss').onclick = async () => {
+      const v = Math.max(0, Math.floor(+$('#dpts').value || 0));
+      $('#dptss').disabled = true; $('#dptss').textContent = 'جارٍ الحفظ…';
+      await API.adminUpdate(uid, { points: v }); this.students();
+    };
+    const mrg = $('#dmrg');
+    if (mrg) mrg.onchange = () => {
+      const conf = $('#dmconf'); const old = mrg.value;
+      if (!old) return conf.innerHTML = '';
+      const o = this.users.find(x => x.uid === old);
+      conf.innerHTML = `<div class="row" style="background:var(--plaster);padding:10px;border-radius:10px"><span class="grow">نقل تقدم «${esc(o.name)}» (${o.points} نقطة) إلى «${esc(u.name)}» وحذف الحساب القديم؟</span><button class="btn" id="dmyes">نعم، انقل</button><button class="ghost" id="dmno">إلغاء</button></div>`;
+      $('#dmno').onclick = () => { conf.innerHTML = ''; mrg.value = ''; };
+      $('#dmyes').onclick = async () => { $('#dmyes').disabled = true; $('#dmyes').textContent = 'جارٍ النقل…'; await this.mergeProgress(old, uid); this.students(); };
+    };
     const log = await API.activity(uid, 100);
     $('#dlog').innerHTML = log.map(a => `<tr><td>${fmtTime(a.at)}</td><td>${a.type === 'login' ? 'دخول' : 'جولة'}</td><td>${a.cat ? catOf(a.cat).name : '—'}</td><td class="num">${a.type === 'game' ? `${a.correct}/${a.total} · +${a.score}${a.hint ? ' · 💡' : ''}${a.cut ? ' · ✂️' : ''}` : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">لا يوجد نشاط.</td></tr>';
+  },
+
+  // نقل تقدم حساب قديم إلى حساب جديد: تُجمع الأرقام وتُدمج القوائم، ثم يُحذف القديم
+  async mergeProgress(fromUid, toUid) {
+    const a = await API.profile(fromUid), b = await API.profile(toUid);
+    if (!a || !b) return;
+    const sum = k => (a[k] || 0) + (b[k] || 0);
+    const cats = { ...(b.cats || {}) };
+    for (const [id, s] of Object.entries(a.cats || {})) {
+      const t = cats[id] || { pts: 0, correct: 0, answered: 0 };
+      cats[id] = { pts: (t.pts || 0) + (s.pts || 0), correct: (t.correct || 0) + (s.correct || 0), answered: (t.answered || 0) + (s.answered || 0) };
+    }
+    await API.adminUpdate(toUid, {
+      points: sum('points'), games: sum('games'), correct: sum('correct'), answered: sum('answered'),
+      perfects: sum('perfects'), hints: sum('hints'), cuts: sum('cuts'),
+      bestStreak: Math.max(a.bestStreak || 0, b.bestStreak || 0),
+      days: [...new Set([...(b.days || []), ...(a.days || [])])].slice(-60),
+      badges: [...new Set([...(b.badges || []), ...(a.badges || [])])],
+      done: [...new Set([...(b.done || []), ...(a.done || [])])],
+      cats
+    });
+    await API.deleteUser(fromUid);
   },
 
   async questions() {
